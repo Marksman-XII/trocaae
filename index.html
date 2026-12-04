@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f7f8f4">
+    <meta name="description" content="Encontre seu próximo imóvel através da permuta.">
+    <title>trocaê — imóveis que combinam</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="styles.css">
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <a class="brand" href="#" data-page="home" aria-label="trocaê início">
+          <span class="brand-mark" aria-hidden="true">t<span>↗</span></span>
+          <span>troca<span class="brand-accent">ê</span></span>
+        </a>
+        <nav class="main-nav" aria-label="Navegação principal">
+          <button class="nav-link active" data-page="home">Explorar</button>
+          <button class="nav-link" data-page="interests">Meus interesses <span class="nav-count" id="interest-count">0</span></button>
+          <button class="nav-link" data-page="admin">Moderação</button>
+        </nav>
+        <div class="top-actions">
+          <button class="avatar-button" id="profile-button" aria-label="Abrir perfil">LC</button>
+          <button class="button button-dark button-small" id="announce-button"><span class="plus">+</span> Anunciar imóvel</button>
+        </div>
+      </header>
+
+      <main id="app">
+        <section class="hero">
+          <div class="hero-copy">
+            <div class="eyebrow"><span class="eyebrow-dot"></span> UM NOVO JEITO DE MUDAR</div>
+            <h1>Seu próximo lar<br>pode estar <span>na troca.</span></h1>
+            <p>Encontre pessoas que querem o que você tem — e têm o que você procura.</p>
+            <button class="button button-dark hero-button" id="hero-announce">Quero anunciar <span aria-hidden="true">↗</span></button>
+            <div class="hero-proof"><div class="proof-avatars"><span>MA</span><span>JP</span><span>CR</span></div><span>Gente real, novas possibilidades.</span></div>
+          </div>
+          <div class="hero-art" aria-label="Ilustração de casas conectadas">
+            <div class="art-sun"></div><div class="art-cloud cloud-one"></div><div class="art-cloud cloud-two"></div>
+            <div class="art-label"><span class="label-spark">✳</span> morar diferente faz bem</div>
+            <div class="art-house house-back"><div class="house-roof"></div><div class="house-body"><i></i><i></i><b></b></div></div>
+            <div class="art-house house-front"><div class="house-roof"></div><div class="house-body"><i></i><i></i><b></b></div></div>
+            <div class="art-plant plant-left"><i></i><i></i><b></b></div>
+            <div class="art-plant plant-right"><i></i><i></i><b></b></div>
+            <div class="art-swap"><span>↗</span><span>↙</span></div>
+            <div class="art-caption">do seu jeito,<br>no seu tempo.</div>
+          </div>
+        </section>
+
+        <section class="market-section" id="market">
+          <div class="section-heading">
+            <div><div class="eyebrow">BOAS TROCAS COMEÇAM AQUI</div><h2 id="listing-title">Imóveis com vontade de trocar <span>✳</span></h2></div>
+            <button class="text-button" id="clear-filters">Limpar filtros <span>↗</span></button>
+          </div>
+          <div class="filter-bar" aria-label="Filtros de imóveis">
+            <label class="filter-field search-field"><span class="filter-icon">⌕</span><input id="city-filter" type="search" placeholder="Cidade ou bairro" aria-label="Cidade ou bairro"></label>
+            <label class="filter-field"><span class="filter-label">TIPO DE IMÓVEL</span><select id="type-filter"><option value="">Todos os tipos</option><option>Casa</option><option>Apartamento</option><option>Terreno</option><option>Comercial</option></select></label>
+            <label class="filter-field"><span class="filter-label">VALOR ATÉ</span><select id="price-filter"><option value="">Qualquer valor</option><option value="500000">R$ 500 mil</option><option value="800000">R$ 800 mil</option><option value="1200000">R$ 1,2 milhão</option><option value="2000000">R$ 2 milhões</option></select></label>
+            <label class="filter-field"><span class="filter-label">NA PERMUTA</span><select id="trade-filter"><option value="">Qualquer condição</option><option value="money">Aceita volta</option><option value="equal">Troca equivalente</option><option value="property">Aceita outro imóvel</option></select></label>
+            <button class="filter-submit" id="search-button" aria-label="Buscar">↗</button>
+          </div>
+          <div class="results-meta"><span id="results-count"></span><span class="live-note"><i></i> Atualizado agora</span></div>
+          <div class="listing-grid" id="listing-grid"></div>
+          <div class="empty-state hidden" id="empty-state"><span>⌕</span><h3>Nenhum imóvel por aqui</h3><p>Tente mudar os filtros para encontrar novas possibilidades.</p><button class="button button-outline" id="empty-clear">Limpar filtros</button></div>
+        </section>
+
+        <section class="bottom-cta">
+          <div class="cta-orbit">↗</div><div><div class="eyebrow">SUA PRÓXIMA HISTÓRIA COMEÇA COM UMA TROCA</div><h2>O imóvel certo não precisa<br>ser comprado do zero.</h2></div>
+          <button class="button button-light" id="bottom-announce">Anunciar meu imóvel <span>↗</span></button>
+        </section>
+      </main>
+      <footer><a class="brand footer-brand" href="#" data-page="home"><span class="brand-mark">t<span>↗</span></span><span>troca<span class="brand-accent">ê</span></span></a><span>Uma troca de cada vez. Feito para novos começos.</span><span>© 2025 trocaê</span></footer>
+    </div>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    <div class="modal-backdrop hidden" id="modal-backdrop">
+      <section class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+        <button class="modal-close" id="modal-close" aria-label="Fechar">×</button>
+        <div id="modal-content"></div>
+      </section>
+    </div>
+    <script src="app.js"></script>
+  </body>
+</html>
