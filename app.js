@@ -14,7 +14,9 @@ const state = {
     { id: "p1", name: "Sobrado com área gourmet", location: "Sorocaba · Campolim", owner: "Fernanda M." },
     { id: "p2", name: "Terreno em condomínio", location: "Indaiatuba · Helvétia", owner: "Lucas T." }
   ],
-  userProperties: []
+  userProperties: [],
+  matchesProfile: null,
+  ownProperties: new Set()
 };
 
 const grid = document.querySelector("#listing-grid");
@@ -34,44 +36,144 @@ function formatPrice(value) {
     : `R$ ${Math.round(value / 1000)} mil`;
 }
 
+function normalizeText(value) {
+  return String(value || "").trim().toLocaleLowerCase("pt-BR")
+    .normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+}
+
+function requestedRegions(value) {
+  return normalizeText(value).split(/[,;|]|\bou\b/).map(region => region.trim()).filter(Boolean);
+}
+
+function scorePreference(preferences, candidate) {
+  let score = 0;
+  let possible = 0;
+  const criteria = [];
+
+  if (preferences.desiredType) {
+    possible += 40;
+    const typeMatches = preferences.desiredType === candidate.type || preferences.desiredType === "Mais de um tipo";
+    if (typeMatches) score += 40;
+    criteria.push({ label: typeMatches ? "Tipo compatível" : "Outro tipo de imóvel", matched: typeMatches });
+  }
+
+  if (preferences.desiredRegion) {
+    possible += 35;
+    const terms = requestedRegions(preferences.desiredRegion);
+    const places = [candidate.city, candidate.neighborhood].map(normalizeText).filter(Boolean);
+    const exactRegion = terms.some(term => places.some(place => term === place));
+    const nearRegion = !exactRegion && terms.some(term => places.some(place =>
+      term.length >= 4 && place.length >= 4 && (term.includes(place) || place.includes(term))
+    ));
+    if (exactRegion) score += 35;
+    else if (nearRegion) score += 22;
+    criteria.push({
+      label: exactRegion ? "Na região desejada" : nearRegion ? "Região próxima" : "Fora da região informada",
+      matched: exactRegion || nearRegion
+    });
+  }
+
+  const min = Number(preferences.desiredMin) || 0;
+  const max = Number(preferences.desiredMax) || 0;
+  if (min || max) {
+    possible += 25;
+    const price = Number(candidate.price) || 0;
+    const withinRange = (!min || price >= min) && (!max || price <= max);
+    const distance = min && price < min ? (min - price) / min : max && price > max ? (price - max) / max : 0;
+    const nearPrice = !withinRange && distance <= 0.15;
+    if (withinRange) score += 25;
+    else if (nearPrice) score += 16;
+    criteria.push({
+      label: withinRange ? "Dentro da faixa de valor" : nearPrice ? "Valor próximo da faixa" : "Valor fora da faixa",
+      matched: withinRange || nearPrice
+    });
+  }
+
+  return { score: possible ? Math.round(score / possible * 100) : 0, criteria };
+}
+
+function matchesForProfile() {
+  if (!state.matchesProfile) return [];
+  return properties
+    .filter(property => String(property.id) !== String(state.matchesProfile.id))
+    .map(property => {
+      const match = scorePreference(state.matchesProfile, property);
+      const reverseMatch = scorePreference(property, state.matchesProfile);
+      const reciprocal = reverseMatch.score >= 70 && reverseMatch.criteria
+        .filter(criterion => criterion.label === "Tipo compatível" || criterion.label === "Na região desejada" || criterion.label === "Região próxima")
+        .every(criterion => criterion.matched);
+      return { property, ...match, reciprocal };
+    })
+    .filter(match => match.score >= 60)
+    .sort((a, b) => b.score - a.score || Number(b.reciprocal) - Number(a.reciprocal));
+}
+
 function visibleProperties() {
   const query = document.querySelector("#city-filter").value.trim().toLocaleLowerCase("pt-BR");
   const type = document.querySelector("#type-filter").value;
   const maxPrice = Number(document.querySelector("#price-filter").value) || Infinity;
   const trade = document.querySelector("#trade-filter").value;
-  let items = [...properties, ...state.userProperties];
-  if (state.page === "interests") items = items.filter(item => state.interests.has(item.id));
-  if (query) items = items.filter(item => `${item.city} ${item.neighborhood}`.toLocaleLowerCase("pt-BR").includes(query));
-  if (type) items = items.filter(item => item.type === type);
-  if (maxPrice !== Infinity) items = items.filter(item => item.price <= maxPrice);
-  if (trade) items = items.filter(item => item.tradeType === trade);
-  return items;
+  let items;
+  if (state.page === "matches") items = matchesForProfile();
+  else {
+    items = [...properties, ...state.userProperties];
+    if (state.page === "interests") items = items.filter(item => state.interests.has(item.id));
+  }
+  return items.filter(item => {
+    const property = state.page === "matches" ? item.property : item;
+    if (query && !normalizeText(`${property.city} ${property.neighborhood}`).includes(normalizeText(query))) return false;
+    if (type && property.type !== type) return false;
+    if (maxPrice !== Infinity && property.price > maxPrice) return false;
+    if (trade && property.tradeType !== trade) return false;
+    return true;
+  });
 }
 
 function propertyCard(property) {
   const saved = state.interests.has(property.id);
+  const ownProperty = state.ownProperties.has(String(property.id));
   const beds = property.beds ? `${property.beds} quartos` : property.type === "Comercial" ? "Comercial" : "Quartos não informados";
   return `<article class="property-card">
-    <div class="property-photo ${property.photo}" ${property.photoUrl ? `style="background-image:url('${escapeHtml(property.photoUrl)}')"` : ""}><span class="photo-tag">${escapeHtml(property.type)}</span><button class="favorite ${saved ? "saved" : ""}" data-favorite="${escapeHtml(property.id)}" aria-label="${saved ? "Remover dos interesses" : "Salvar imóvel"}">${saved ? "♥" : "♡"}</button></div>
+    <div class="property-photo ${property.photo}" ${property.photoUrl ? `style="background-image:url('${escapeHtml(property.photoUrl)}')"` : ""}><span class="photo-tag">${escapeHtml(property.type)}</span>${ownProperty ? '<span class="own-listing-tag">Seu anúncio</span>' : `<button class="favorite ${saved ? "saved" : ""}" data-favorite="${escapeHtml(property.id)}" aria-label="${saved ? "Remover dos interesses" : "Salvar imóvel"}">${saved ? "♥" : "♡"}</button>`}</div>
     <div class="property-content">
       <div class="property-location">${escapeHtml(property.neighborhood)} <span>·</span> ${escapeHtml(property.city)}</div>
       <div class="property-title-row"><h3 class="property-title">${escapeHtml(property.name)}</h3><span class="property-price">${formatPrice(property.price)}</span></div>
       <div class="property-specs"><span><i class="spec-icon">⌂</i> ${property.area} m²</span><span><i class="spec-icon">▦</i> ${beds}</span><span><i class="spec-icon">▤</i> ${property.parking} vaga${property.parking === 1 ? "" : "s"}</span></div>
       <div class="trade-note"><i></i>${escapeHtml(property.trade)}</div>
-      <button class="card-action" data-interest="${escapeHtml(property.id)}">${saved ? "Ver contato do proprietário" : "Tenho interesse em permutar"} <span aria-hidden="true">↗</span></button>
+      ${ownProperty ? '<button class="card-action own-listing-action" disabled>Este anúncio é seu</button>' : `<button class="card-action" data-interest="${escapeHtml(property.id)}">${saved ? "Ver contato do proprietário" : "Tenho interesse em permutar"} <span aria-hidden="true">↗</span></button>`}
     </div>
   </article>`;
 }
 
 function renderListings() {
   const items = visibleProperties();
-  grid.innerHTML = items.map(propertyCard).join("");
+  const matchPage = state.page === "matches";
+  grid.innerHTML = matchPage
+    ? items.map(match => `<div class="match-result"><div class="match-result-meta"><span class="match-score">${match.score}% compatível</span><span class="match-kind ${match.reciprocal ? "mutual" : ""}">${match.reciprocal ? "Match recíproco" : "Combina com sua busca"}</span></div>${propertyCard(match.property)}<div class="match-reasons">${match.criteria.map(criterion => `<span class="${criterion.matched ? "criterion-good" : "criterion-miss"}">${escapeHtml(criterion.label)}</span>`).join("")}</div></div>`).join("")
+    : items.map(propertyCard).join("");
   grid.classList.toggle("hidden", items.length === 0);
   document.querySelector("#empty-state").classList.toggle("hidden", items.length !== 0);
-  document.querySelector("#results-count").textContent = `${items.length} ${items.length === 1 ? "imóvel encontrado" : "imóveis encontrados"}`;
+  document.querySelector("#results-count").textContent = matchPage
+    ? `${items.length} ${items.length === 1 ? "combinação encontrada" : "combinações encontradas"}`
+    : `${items.length} ${items.length === 1 ? "imóvel encontrado" : "imóveis encontrados"}`;
+  const summary = document.querySelector("#match-summary");
+  summary.classList.toggle("hidden", !matchPage);
+  if (matchPage) {
+    summary.textContent = state.matchesProfile
+      ? "Sugestões ordenadas pelo quanto cada imóvel combina com o que você informou. Os matches recíprocos também atendem ao que o outro proprietário procura."
+      : "Preencha o formulário de anúncio e busca para receber sugestões compatíveis com o imóvel que você procura.";
+  }
+  document.querySelector("#empty-title").textContent = matchPage
+    ? state.matchesProfile ? "Ainda não encontramos combinações próximas" : "Defina o que você procura"
+    : "Nenhum imóvel por aqui";
+  document.querySelector("#empty-description").textContent = matchPage
+    ? state.matchesProfile ? "Experimente ampliar as regiões ou a faixa de valores no próximo anúncio." : "Ao anunciar um imóvel, informe tipo, regiões e faixa de valores. Vamos comparar esses critérios com os imóveis disponíveis."
+    : "Tente mudar os filtros para encontrar novas possibilidades.";
   document.querySelector("#listing-title").innerHTML = state.page === "interests"
     ? 'Seus imóveis de interesse <span>✳</span>'
+    : state.page === "matches" ? 'Imóveis que combinam com você <span>✳</span>'
     : state.page === "admin" ? 'Anúncios para moderação <span>✳</span>' : 'Imóveis com vontade de trocar <span>✳</span>';
+  document.querySelector("#match-count").textContent = matchesForProfile().length;
 }
 
 function syncPage(page) {
@@ -108,10 +210,10 @@ function successContent(title, message) {
 }
 
 function openInterest(id) {
-  const property = [...properties, ...state.userProperties].find(item => item.id === id);
+  const property = [...properties, ...state.userProperties].find(item => String(item.id) === String(id));
   if (!property) return;
-  if (!state.interests.has(id)) {
-    state.interests.add(id);
+  if (!state.interests.has(property.id)) {
+    state.interests.add(property.id);
     document.querySelector("#interest-count").textContent = state.interests.size;
     renderListings();
     showToast("Interesse registrado! O contato já está disponível.");
@@ -218,8 +320,7 @@ function clearFilters() {
   document.querySelector("#type-filter").value = "";
   document.querySelector("#price-filter").value = "";
   document.querySelector("#trade-filter").value = "";
-  if (state.page !== "home" && state.page !== "interests") syncPage("home");
-  else renderListings();
+  renderListings();
 }
 
 document.addEventListener("click", event => {
@@ -230,27 +331,41 @@ document.addEventListener("click", event => {
   const approve = event.target.closest("[data-approve]");
   const reject = event.target.closest("[data-reject]");
   const toastButton = event.target.closest("[data-toast]");
-  if (interest) openInterest(Number(interest.dataset.interest));
+  if (interest) openInterest(interest.dataset.interest);
   if (favorite) {
-    const id = Number(favorite.dataset.favorite);
-    if (state.interests.has(id)) {
-      state.interests.delete(id);
+    const id = favorite.dataset.favorite;
+    const property = [...properties, ...state.userProperties].find(item => String(item.id) === id);
+    if (!property) return;
+    if (state.interests.has(property.id)) {
+      state.interests.delete(property.id);
       showToast("Imóvel removido dos seus interesses.");
     } else {
-      state.interests.add(id);
+      state.interests.add(property.id);
       showToast("Imóvel salvo nos seus interesses.");
     }
     document.querySelector("#interest-count").textContent = state.interests.size;
     renderListings();
   }
   if (close) dismissModal();
+  if (event.target.closest("[data-show-matches]")) {
+    closeModal();
+    syncPage("matches");
+  }
   if (contact) showToast("Conversa iniciada! No MVP, o chat será integrado nesta área.");
   if (approve || reject) {
     const id = (approve || reject).dataset.approve || (approve || reject).dataset.reject;
     const item = state.pending.find(pending => pending.id === id);
     state.pending = state.pending.filter(pending => pending.id !== id);
-    if (approve && item && item.property) properties.unshift(item.property);
-    showToast(approve ? "Anúncio aprovado e publicado." : "Anúncio recusado.");
+    const newMatch = Boolean(approve && item?.property && state.matchesProfile
+      && String(item.property.id) !== String(state.matchesProfile.id)
+      && scorePreference(state.matchesProfile, item.property).score >= 60);
+    if (approve && item && item.property) {
+      properties.unshift(item.property);
+      document.querySelector("#match-count").textContent = matchesForProfile().length;
+    }
+    showToast(approve
+      ? newMatch ? "Anúncio publicado! Há um novo imóvel compatível com sua busca." : "Anúncio aprovado e publicado."
+      : "Anúncio recusado.");
     openAdmin();
   }
   if (toastButton) showToast(`${toastButton.dataset.toast}: recurso demonstrativo.`);
@@ -293,6 +408,7 @@ document.addEventListener("submit", event => {
     desiredMax,
     photoUrl: selectedPhoto?.size ? URL.createObjectURL(selectedPhoto) : ""
   };
+  state.ownProperties.add(String(property.id));
   state.pending.unshift({
     id: `p-${property.id}`,
     name: property.name,
@@ -300,21 +416,13 @@ document.addEventListener("submit", event => {
     owner: profileName,
     property
   });
-  const matches = properties.filter(candidate => {
-    const ownerWantsThis = candidate.desiredType === property.type
-      && candidate.desiredRegion.toLocaleLowerCase("pt-BR").includes(property.city.toLocaleLowerCase("pt-BR"))
-      && candidate.price >= property.desiredMin
-      && (!property.desiredMax || candidate.price <= property.desiredMax);
-    const thisOwnerWantsCandidate = property.desiredType === candidate.type
-      && property.desiredRegion.toLocaleLowerCase("pt-BR").includes(candidate.city.toLocaleLowerCase("pt-BR"))
-      && property.price >= candidate.desiredMin
-      && (!candidate.desiredMax || property.price <= candidate.desiredMax);
-    return ownerWantsThis && thisOwnerWantsCandidate;
-  });
+  state.matchesProfile = property;
+  const matches = matchesForProfile();
   const matchMessage = matches.length
-    ? ` Encontramos ${matches.length} possível ${matches.length === 1 ? "combinação" : "combinações"} para você: ${matches.map(match => escapeHtml(match.name)).join(", ")}.`
+    ? ` Encontramos ${matches.length} possível ${matches.length === 1 ? "combinação" : "combinações"} para você.`
     : "";
-  openModal(successContent("Anúncio enviado!", `Seu imóvel entrou na fila de revisão. Quando for aprovado, aparecerá na vitrine.${matchMessage}`));
+  openModal(`<div class="modal-success"><div class="success-mark">✓</div><h2 id="modal-title">Anúncio enviado!</h2><p>Seu imóvel entrou na fila de revisão. Suas recomendações consideram os tipos, as regiões e os valores informados.${matchMessage}</p>${matches.length ? `<button class="button button-dark" data-show-matches>Ver ${matches.length} ${matches.length === 1 ? "combinação" : "combinações"} <span>↗</span></button>` : '<button class="button button-dark" data-close>Continuar <span>↗</span></button>'}</div>`);
+  document.querySelector("#match-count").textContent = matches.length;
 });
 
 renderListings();

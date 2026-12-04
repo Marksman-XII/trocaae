@@ -20,6 +20,7 @@
         </a>
         <nav class="main-nav" aria-label="Navegação principal">
           <button class="nav-link active" data-page="home">Explorar</button>
+          <button class="nav-link" data-page="matches">Para você <span class="nav-count" id="match-count">0</span></button>
           <button class="nav-link" data-page="interests">Meus interesses <span class="nav-count" id="interest-count">0</span></button>
           <button class="nav-link" data-page="admin">Moderação</button>
         </nav>
@@ -63,8 +64,9 @@
             <button class="filter-submit" id="search-button" aria-label="Buscar">↗</button>
           </div>
           <div class="results-meta"><span id="results-count"></span><span class="live-note"><i></i> Atualizado agora</span></div>
+          <div class="match-summary hidden" id="match-summary"></div>
           <div class="listing-grid" id="listing-grid"></div>
-          <div class="empty-state hidden" id="empty-state"><span>⌕</span><h3>Nenhum imóvel por aqui</h3><p>Tente mudar os filtros para encontrar novas possibilidades.</p><button class="button button-outline" id="empty-clear">Limpar filtros</button></div>
+          <div class="empty-state hidden" id="empty-state"><span>⌕</span><h3 id="empty-title">Nenhum imóvel por aqui</h3><p id="empty-description">Tente mudar os filtros para encontrar novas possibilidades.</p><button class="button button-outline" id="empty-clear">Limpar filtros</button></div>
         </section>
 
         <section class="bottom-cta">
